@@ -6,7 +6,7 @@ import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Lexer, marked, parseInline } from 'marked';
+import { Lexer, Parser, walkTokens } from 'marked';
 import { faviconSvg, icoIcon, pngIcon } from './icons.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -137,9 +137,33 @@ const esc = (s) => String(s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
 
-const inline = (md) => parseInline(md.trim().replace(/ {2,}\n/g, '\n'));
+// Контент вставляется в страницу как есть, поэтому сырой HTML и ссылки со схемами
+// вроде javascript: запрещены: правка перевода не должна добавлять на сайт скрипты.
+// Проверка стоит прямо перед рендером, в inline() и parseBlock(): сборка режет текст
+// на части и разбирает их заново, и кусок, бывший кодом (`<b>`), после разрезания
+// может стать тегом. Проверять только исходный разбор файла недостаточно.
+const SAFE_URL = /^(https?:|mailto:|#|\/|\.{0,2}\/|[^:]*$)/i;
+// Браузер раскодирует сущности в href: "javascript&#58;…" превратится в "javascript:…".
+const URL_ENTITY = /&#|&[a-z][a-z0-9]*;/i;
+let currentFile = 'content';
+function checkSafe(tokens) {
+  walkTokens(tokens, (t) => {
+    if (t.type === 'html') {
+      throw new ContentError(`${currentFile}: HTML-разметка в тексте запрещена: "${t.raw.trim().slice(0, 60)}"`);
+    }
+    if (t.type === 'link' || t.type === 'image') {
+      const href = t.href.trim();
+      if (!SAFE_URL.test(href) || URL_ENTITY.test(href)) {
+        throw new ContentError(`${currentFile}: недопустимая ссылка "${t.href}" — разрешены https://, http://, mailto: и относительные, без HTML-сущностей (&#58; и т. п.)`);
+      }
+    }
+  });
+  return tokens;
+}
+
+const inline = (md) => Parser.parseInline(checkSafe(Lexer.lexInline(md.trim().replace(/ {2,}\n/g, '\n'))));
 // Произвольный блок markdown (цитаты, код, таблицы) — стандартный рендер marked.
-const parseBlock = (raw) => marked.parse(raw, { async: false });
+const parseBlock = (raw) => Parser.parse(checkSafe(Lexer.lex(raw)));
 
 function parseFrontMatter(src, file) {
   const m = src.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
@@ -208,24 +232,10 @@ function renderList(list, { lang, layout }) {
   }
 }
 
-// Контент вставляется в страницу как есть, поэтому сырой HTML и ссылки со схемами
-// вроде javascript: запрещены: правка перевода не должна добавлять на сайт скрипты.
-const SAFE_URL = /^(https?:|mailto:|#|\/|\.{0,2}\/|[^:]*$)/i;
-function checkSafe(tokens, file) {
-  marked.walkTokens(tokens, (t) => {
-    if (t.type === 'html') {
-      throw new ContentError(`${file}: HTML-разметка в тексте запрещена: "${t.raw.trim().slice(0, 60)}"`);
-    }
-    if ((t.type === 'link' || t.type === 'image') && !SAFE_URL.test(t.href.trim())) {
-      throw new ContentError(`${file}: недопустимая ссылка "${t.href}" — разрешены https://, http://, mailto: и относительные`);
-    }
-  });
-}
-
 function renderLanguage({ meta, body }, file) {
   const lang = meta.lang;
-  const tokens = new Lexer().lex(body);
-  checkSafe(tokens, file);
+  currentFile = file;
+  const tokens = checkSafe(new Lexer().lex(body));
 
   // Делим документ: всё до первого "##" — шапка (hero), дальше — разделы.
   const hero = [];
