@@ -1,8 +1,8 @@
 {
   "contacts": [
     { "type": "linkedin", "url": "https://www.linkedin.com/in/your-profile" },
-    { "type": "github", "url": "https://github.com/your-username", "label": "your-username" },
-    { "type": "telegram", "url": "https://t.me/your_username", "label": "@your_username" },
-    { "type": "email", "url": "your.name@example.com", "label": "your.name@example.com" }
+    { "type": "github", "url": "https://github.com/your-username" },
+    { "type": "telegram", "url": "https://t.me/your_username" },
+    { "type": "email", "url": "your.name@example.com" }
   ]
 }

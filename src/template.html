@@ -281,6 +281,7 @@
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px;
     font: 13px/1.5 var(--mono); color: var(--muted);
   }
+  :root:not(.js) .contacts { display: none; } /* без JS ссылки не собрать */
   .contacts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
   .contacts a {
     display: inline-flex; align-items: center; gap: 8px;
@@ -471,6 +472,23 @@
     // В режиме "системная" реагируем на смену темы ОС на лету.
     mq.addEventListener('change', function () {
       if (d.dataset.themePref === 'system') applyTheme('system');
+    });
+
+    // Контакты: настоящая ссылка собирается только при взаимодействии (см. encodeHref в build.mjs).
+    function revealContact(a) {
+      if (!a.dataset.c) return;
+      var bin = atob(a.dataset.c), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var href = Array.from(new TextDecoder().decode(bytes)).reverse().join('');
+      a.href = href;
+      if (href.indexOf('mailto:') !== 0) { a.target = '_blank'; a.rel = 'noopener'; }
+      a.removeAttribute('data-c');
+    }
+    document.querySelectorAll('.contacts a[data-c]').forEach(function (a) {
+      ['pointerenter', 'focus', 'touchstart'].forEach(function (ev) {
+        a.addEventListener(ev, function () { revealContact(a); }, { passive: true });
+      });
+      a.addEventListener('click', function () { revealContact(a); });
     });
 
     applyLang(d.dataset.lang);

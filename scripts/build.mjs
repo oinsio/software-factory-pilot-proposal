@@ -35,7 +35,10 @@ const CARD_ICONS = [
 
 class ContentError extends Error {}
 
-// Контакты в подвале: content/contacts.json (формат — content/contacts.example.json).
+// Контакты в подвале. Источник (первый найденный):
+//   1) переменная окружения CONTACTS_JSON — в CI берётся из секрета репозитория;
+//   2) локальный файл content/contacts.json (в .gitignore, для разработки).
+// Формат — content/contacts.example.json. В HTML адреса попадают только в закодированном виде.
 const CONTACTS_FILE = join(CONTENT_DIR, 'contacts.json');
 const CONTACT_TYPES = {
   linkedin: {
@@ -64,48 +67,66 @@ const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 const isPlaceholder = (v) => /your[-_.]/i.test(v) || /@example\.(com|org|net)$/i.test(v);
 
 async function loadContacts() {
-  let src;
-  try {
-    src = await readFile(CONTACTS_FILE, 'utf8');
-  } catch (e) {
-    if (e.code === 'ENOENT') {
-      console.warn('Предупреждение: нет content/contacts.json — подвал без контактов (шаблон: content/contacts.example.json)');
+  let src, origin;
+  if (process.env.CONTACTS_JSON?.trim()) {
+    src = process.env.CONTACTS_JSON;
+    origin = 'CONTACTS_JSON';
+  } else {
+    try {
+      src = await readFile(CONTACTS_FILE, 'utf8');
+      origin = 'contacts.json';
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+      console.warn('Предупреждение: контакты не заданы (нет CONTACTS_JSON и content/contacts.json) — подвал без контактов');
       return [];
     }
-    throw e;
   }
+  // Значения из секрета не выводим в лог: GitHub маскирует секрет целиком, но не его части.
+  const secret = origin === 'CONTACTS_JSON';
+  const show = (v) => (secret ? '<скрыто>' : `"${v}"`);
+
   let data;
   try { data = JSON.parse(src); } catch (e) {
-    throw new ContentError(`contacts.json: некорректный JSON — ${e.message}`);
+    throw new ContentError(`${origin}: некорректный JSON${secret ? '' : ` — ${e.message}`}`);
   }
-  if (!Array.isArray(data?.contacts)) throw new ContentError('contacts.json: ожидается объект с массивом "contacts"');
+  if (!Array.isArray(data?.contacts)) throw new ContentError(`${origin}: ожидается объект с массивом "contacts"`);
+
   return data.contacts.map((c, i) => {
-    const where = `contacts.json, контакт #${i + 1}`;
+    const where = `${origin}, контакт #${i + 1}`;
     const type = CONTACT_TYPES[c?.type];
-    if (!type) throw new ContentError(`${where}: неизвестный type "${c?.type}". Доступны: ${Object.keys(CONTACT_TYPES).join(', ')}`);
+    if (!type) throw new ContentError(`${where}: неизвестный type ${show(c?.type)}. Доступны: ${Object.keys(CONTACT_TYPES).join(', ')}`);
+    const extra = Object.keys(c).filter((k) => k !== 'type' && k !== 'url');
+    if (extra.length) throw new ContentError(`${where} (${c.type}): лишние поля ${extra.join(', ')} — допустимы только type и url`);
     if (typeof c.url !== 'string' || !c.url.trim()) {
-      throw new ContentError(`${where} (${c.type}): не заполнен url. Чтобы не показывать контакт, удалите его из файла`);
+      throw new ContentError(`${where} (${c.type}): не заполнен url. Чтобы не показывать контакт, удалите его`);
     }
     const raw = c.url.trim();
-    if (isPlaceholder(raw)) console.warn(`Предупреждение: ${where} — заглушка (${raw}), замените на реальное значение`);
+    if (isPlaceholder(raw)) console.warn(`Предупреждение: ${where} (${c.type}) — заглушка, замените на реальное значение`);
+    let href;
     if (type.email) {
       const address = raw.replace(/^mailto:/i, '');
-      if (!EMAIL_RE.test(address)) throw new ContentError(`${where}: некорректный email "${raw}"`);
-      return { ...type, type: c.type, url: `mailto:${address}`, label: c.label || type.name };
+      if (!EMAIL_RE.test(address)) throw new ContentError(`${where}: некорректный email ${show(raw)}`);
+      href = `mailto:${address}`;
+    } else {
+      let url;
+      try { url = new URL(raw); } catch { throw new ContentError(`${where} (${c.type}): некорректный url ${show(raw)}`); }
+      if (url.protocol !== 'https:') throw new ContentError(`${where} (${c.type}): url должен начинаться с https://`);
+      if (!type.host.test(url.hostname)) throw new ContentError(`${where}: url ${show(raw)} не похож на ссылку ${type.name}`);
+      href = url.href;
     }
-    let url;
-    try { url = new URL(raw); } catch { throw new ContentError(`${where}: некорректный url "${raw}"`); }
-    if (url.protocol !== 'https:') throw new ContentError(`${where}: url должен начинаться с https://`);
-    if (!type.host.test(url.hostname)) throw new ContentError(`${where}: url "${raw}" не похож на ссылку ${type.name}`);
-    return { ...type, type: c.type, url: url.href, label: c.label || type.name };
+    return { ...type, type: c.type, href };
   });
 }
+
+// Обфускация: ссылка хранится как base64 от перевёрнутой строки и собирается скриптом
+// только при наведении, фокусе или клике. Простые сборщики адресов её не увидят.
+const encodeHref = (href) => Buffer.from([...href].reverse().join(''), 'utf8').toString('base64');
 
 function renderContacts(contacts) {
   if (!contacts.length) return '';
   const items = contacts.map((c) =>
-    `<li><a href="${esc(c.url)}" data-type="${esc(c.type)}" rel="me noopener"${c.email ? '' : ' target="_blank"'} aria-label="${esc(c.name)}${c.label !== c.name ? `: ${esc(c.label)}` : ''}">` +
-    `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${c.icon}</svg><span>${esc(c.label)}</span></a></li>`
+    `<li><a href="#" data-type="${esc(c.type)}" data-c="${encodeHref(c.href)}" aria-label="${esc(c.name)}">` +
+    `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${c.icon}</svg><span>${esc(c.name)}</span></a></li>`
   ).join('\n    ');
   return `<ul class="contacts">\n    ${items}\n  </ul>`;
 }
