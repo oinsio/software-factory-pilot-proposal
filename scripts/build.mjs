@@ -94,7 +94,8 @@ async function loadContacts() {
 
   return data.contacts.map((c, i) => {
     const where = `${origin}, контакт #${i + 1}`;
-    const type = CONTACT_TYPES[c?.type];
+    // hasOwn: иначе type вроде "constructor" нашёлся бы в прототипе объекта.
+    const type = typeof c?.type === 'string' && Object.hasOwn(CONTACT_TYPES, c.type) ? CONTACT_TYPES[c.type] : null;
     if (!type) throw new ContentError(`${where}: неизвестный type ${show(c?.type)}. Доступны: ${Object.keys(CONTACT_TYPES).join(', ')}`);
     const extra = Object.keys(c).filter((k) => k !== 'type' && k !== 'url');
     // Имена полей из секрета тоже не показываем: по ошибке туда могло попасть значение.
@@ -359,6 +360,13 @@ async function main() {
     if (!(k in vars)) throw new Error(`В шаблоне неизвестная переменная ${all}`);
     return vars[k];
   }).replace(/[ \t]+$/gm, ''); // пустая подстановка (например, без контактов) не оставляет пробелов в конце строки
+
+  // Скрипты на странице — только те, что есть в шаблоне. Хеши ниже считаются по готовому
+  // HTML, и без этой проверки скрипт, проскочивший через фильтр контента, попал бы в CSP.
+  const countScripts = (s) => (s.match(/<script\b/gi) ?? []).length;
+  if (countScripts(html) !== countScripts(template)) {
+    throw new ContentError(`в собранной странице ${countScripts(html)} тегов <script>, а в шаблоне ${countScripts(template)} — лишний скрипт пришёл из контента`);
+  }
 
   // Content-Security-Policy: выполняются только наши встроенные скрипты (по их sha256),
   // внешние ресурсы не загружаются. Хеши считаются по готовому HTML, поэтому — последним шагом.
