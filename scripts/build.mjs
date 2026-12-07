@@ -6,6 +6,7 @@ import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Lexer, marked, parseInline } from 'marked';
+import { faviconSvg, icoIcon, pngIcon } from './icons.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CONTENT_DIR = join(root, 'content');
@@ -234,7 +235,10 @@ async function main() {
 
   await mkdir(OUT_DIR, { recursive: true });
   await writeFile(join(OUT_DIR, 'index.html'), html);
-  console.log(`Собрано dist/index.html: ${langs.map((l) => l.meta.lang).join(', ')} (по умолчанию: ${def.meta.lang})`);
+  await writeFile(join(OUT_DIR, 'favicon.svg'), faviconSvg());
+  await writeFile(join(OUT_DIR, 'favicon.ico'), icoIcon());
+  await writeFile(join(OUT_DIR, 'apple-touch-icon.png'), pngIcon(180, { rounded: false }));
+  console.log(`Собрано dist/ (index.html, иконки): ${langs.map((l) => l.meta.lang).join(', ')} (по умолчанию: ${def.meta.lang})`);
 }
 
 main().catch((e) => {
