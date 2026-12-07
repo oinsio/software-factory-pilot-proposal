@@ -3,6 +3,7 @@
 // Использование: node scripts/build.mjs  →  dist/index.html
 
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Lexer, marked, parseInline } from 'marked';
@@ -96,7 +97,8 @@ async function loadContacts() {
     const type = CONTACT_TYPES[c?.type];
     if (!type) throw new ContentError(`${where}: неизвестный type ${show(c?.type)}. Доступны: ${Object.keys(CONTACT_TYPES).join(', ')}`);
     const extra = Object.keys(c).filter((k) => k !== 'type' && k !== 'url');
-    if (extra.length) throw new ContentError(`${where} (${c.type}): лишние поля ${extra.join(', ')} — допустимы только type и url`);
+    // Имена полей из секрета тоже не показываем: по ошибке туда могло попасть значение.
+    if (extra.length) throw new ContentError(`${where} (${c.type}): лишние поля ${secret ? `(${extra.length})` : extra.join(', ')} — допустимы только type и url`);
     if (typeof c.url !== 'string' || !c.url.trim()) {
       throw new ContentError(`${where} (${c.type}): не заполнен url. Чтобы не показывать контакт, удалите его`);
     }
@@ -206,9 +208,24 @@ function renderList(list, { lang, layout }) {
   }
 }
 
+// Контент вставляется в страницу как есть, поэтому сырой HTML и ссылки со схемами
+// вроде javascript: запрещены: правка перевода не должна добавлять на сайт скрипты.
+const SAFE_URL = /^(https?:|mailto:|#|\/|\.{0,2}\/|[^:]*$)/i;
+function checkSafe(tokens, file) {
+  marked.walkTokens(tokens, (t) => {
+    if (t.type === 'html') {
+      throw new ContentError(`${file}: HTML-разметка в тексте запрещена: "${t.raw.trim().slice(0, 60)}"`);
+    }
+    if ((t.type === 'link' || t.type === 'image') && !SAFE_URL.test(t.href.trim())) {
+      throw new ContentError(`${file}: недопустимая ссылка "${t.href}" — разрешены https://, http://, mailto: и относительные`);
+    }
+  });
+}
+
 function renderLanguage({ meta, body }, file) {
   const lang = meta.lang;
   const tokens = new Lexer().lex(body);
+  checkSafe(tokens, file);
 
   // Делим документ: всё до первого "##" — шапка (hero), дальше — разделы.
   const hero = [];
@@ -326,10 +343,26 @@ async function main() {
     DEFAULT_LANG_JSON: JSON.stringify(def.meta.lang),
   };
   const template = await readFile(TEMPLATE, 'utf8');
-  const html = template.replace(/\{\{(\w+)\}\}/g, (all, k) => {
+  const CSP_MARK = '\u0000CSP\u0000';
+  vars.CSP = CSP_MARK;
+  let html = template.replace(/\{\{(\w+)\}\}/g, (all, k) => {
     if (!(k in vars)) throw new Error(`В шаблоне неизвестная переменная ${all}`);
     return vars[k];
   }).replace(/[ \t]+$/gm, ''); // пустая подстановка (например, без контактов) не оставляет пробелов в конце строки
+
+  // Content-Security-Policy: выполняются только наши встроенные скрипты (по их sha256),
+  // внешние ресурсы не загружаются. Хеши считаются по готовому HTML, поэтому — последним шагом.
+  const scriptHashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+  const csp = [
+    "default-src 'none'",
+    `script-src ${scriptHashes.join(' ')}`,
+    "style-src 'unsafe-inline'", // стиль языка меняется скриптом, хешем его не описать
+    "img-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
+  html = html.replace(CSP_MARK, csp);
 
   await mkdir(OUT_DIR, { recursive: true });
   await writeFile(join(OUT_DIR, 'index.html'), html);
