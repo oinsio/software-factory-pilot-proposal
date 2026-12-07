@@ -23,6 +23,15 @@
   // Применяем язык и тему до отрисовки, чтобы не было мигания.
   (function () {
     var d = document.documentElement;
+
+    // Защита от встраивания во фрейм на чужом сайте (clickjacking). Заголовок
+    // frame-ancestors через <meta> задать нельзя, а GitHub Pages свои заголовки не отдаёт.
+    if (window.self !== window.top) {
+      d.style.display = 'none';
+      try { window.top.location.replace(window.self.location.href); } catch (e) {}
+      return;
+    }
+
     var langs = Object.keys(window.I18N);
     function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 

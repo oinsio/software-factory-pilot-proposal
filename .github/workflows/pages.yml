@@ -27,14 +27,16 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      # Установочные скрипты зависимостей не выполняем: для сборки они не нужны.
+      - run: npm ci --ignore-scripts
 
       - name: Build from content/*.md
         run: npm run build
         env:
           # Контакты для подвала (JSON, формат — content/contacts.example.json).
           # Settings → Secrets and variables → Actions → секрет CONTACTS_JSON.
-          CONTACTS_JSON: ${{ secrets.CONTACTS_JSON }}
+          # В сборку pull request секрет не передаём: там выполняется код из ветки PR.
+          CONTACTS_JSON: ${{ github.event_name != 'pull_request' && secrets.CONTACTS_JSON || '' }}
 
       - name: Check HTML
         run: npm run validate
