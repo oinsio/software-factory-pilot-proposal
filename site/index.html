@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пилот AI Software Factory</title>
+<meta name="description" content="Пилот по внедрению AI Software Factory: какие задачи разработки можно безопасно передать AI-агентам.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fdf6e3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#002b36" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23002b36'/%3E%3Cpath d='M9 22V10h6l3 4 3-4h2v12' fill='none' stroke='%23b58900' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<script>
+  // Применяем язык и тему до отрисовки, чтобы не было мигания.
+  (function () {
+    var d = document.documentElement, ls = {};
+    try { ls = window.localStorage; } catch (e) {}
+    var q = new URLSearchParams(location.search).get('lang');
+    var lang = q || (ls && ls.getItem('lang')) ||
+      ((navigator.language || 'ru').toLowerCase().indexOf('ru') === 0 ? 'ru' : 'en');
+    if (lang !== 'ru' && lang !== 'en') lang = 'ru';
+    var theme = (ls && ls.getItem('theme')) ||
+      (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    d.lang = lang;
+    d.dataset.lang = lang;
+    d.dataset.theme = theme;
+  })();
+</script>
+<style>
+  :root {
+    /* Solarized */
+    --base03: #002b36; --base02: #073642; --base01: #586e75; --base00: #657b83;
+    --base0: #839496;  --base1: #93a1a1;  --base2: #eee8d5;  --base3: #fdf6e3;
+    --yellow: #b58900; --orange: #cb4b16; --red: #dc322f;   --magenta: #d33682;
+    --violet: #6c71c4; --blue: #268bd2;   --cyan: #2aa198;  --green: #859900;
+
+    --bg: var(--base3);
+    --surface: var(--base2);
+    --text: var(--base01);
+    --muted: var(--base00);
+    --strong: var(--base02);
+    --border: #e4dcc4;
+    --accent: var(--blue);
+    --shadow: 0 1px 2px rgba(88, 110, 117, .08), 0 8px 24px rgba(88, 110, 117, .08);
+
+    --radius: 14px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  :root[data-theme="dark"] {
+    --bg: var(--base03);
+    --surface: var(--base02);
+    --text: var(--base1);
+    --muted: var(--base0);
+    --strong: var(--base2);
+    --border: #0d4552;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 8px 24px rgba(0, 0, 0, .25);
+  }
+  /* Без JS — следуем системной теме */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      --bg: var(--base03); --surface: var(--base02); --text: var(--base1);
+      --muted: var(--base0); --strong: var(--base2); --border: #0d4552;
+    }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.65 var(--font);
+    transition: background-color .25s ease, color .25s ease;
+  }
+  a { color: var(--accent); }
+  strong { color: var(--strong); font-weight: 650; }
+
+  /* Языки: без JS показываем обе версии */
+  :root[data-lang="ru"] .content[lang="en"],
+  :root[data-lang="en"] .content[lang="ru"] { display: none; }
+
+  /* ---------- Шапка ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 10;
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    backdrop-filter: saturate(1.4) blur(10px);
+    -webkit-backdrop-filter: saturate(1.4) blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 960px; margin: 0 auto; padding: 10px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    font: 600 14px/1 var(--mono); letter-spacing: .02em; color: var(--strong);
+  }
+  .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--yellow); box-shadow: 14px 0 0 var(--orange), 28px 0 0 var(--magenta); margin-right: 30px; }
+  .controls { display: flex; align-items: center; gap: 8px; }
+  .seg {
+    display: inline-flex; padding: 3px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--border);
+  }
+  .seg button, .icon-btn {
+    font: 600 13px/1 var(--font); color: var(--muted);
+    background: none; border: 0; cursor: pointer;
+  }
+  .seg button { padding: 7px 12px; border-radius: 999px; }
+  .seg button[aria-pressed="true"] { background: var(--bg); color: var(--strong); box-shadow: var(--shadow); }
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 50%;
+    display: inline-grid; place-items: center;
+    background: var(--surface); border: 1px solid var(--border);
+  }
+  .icon-btn:hover, .seg button:hover { color: var(--strong); }
+  .icon-btn svg { width: 18px; height: 18px; }
+  :root[data-theme="dark"] .icon-sun, :root:not([data-theme="dark"]) .icon-moon { display: none; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ---------- Контент ---------- */
+  main { max-width: 960px; margin: 0 auto; padding: 0 24px 80px; }
+
+  .hero { padding: 72px 0 48px; }
+  .eyebrow {
+    display: inline-block; margin-bottom: 18px;
+    font: 600 12px/1 var(--mono); text-transform: uppercase; letter-spacing: .14em;
+    color: var(--orange);
+  }
+  h1 {
+    margin: 0 0 24px; color: var(--strong);
+    font-size: clamp(34px, 5.5vw, 56px); line-height: 1.08; letter-spacing: -.025em; font-weight: 750;
+  }
+  h1 .accent { color: var(--blue); }
+  .lead { margin: 0; max-width: 46em; font-size: clamp(18px, 2.2vw, 21px); color: var(--text); }
+  .lead-label { display: block; margin-bottom: 6px; font: 600 13px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+
+  section { padding: 40px 0; border-top: 1px solid var(--border); }
+  h2 {
+    margin: 0 0 22px; color: var(--strong);
+    font-size: 26px; line-height: 1.25; letter-spacing: -.01em;
+    display: flex; align-items: baseline; gap: 14px;
+  }
+  h2 .num { font: 600 14px/1 var(--mono); color: var(--yellow); }
+  p { margin: 0 0 14px; }
+  p:last-child { margin-bottom: 0; }
+
+  .callout {
+    padding: 22px 26px; border-radius: var(--radius);
+    background: var(--surface); border-left: 4px solid var(--cyan);
+  }
+  .callout.security { border-left-color: var(--green); }
+
+  .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .checks li { position: relative; padding-left: 34px; }
+  .checks li::before {
+    content: ""; position: absolute; left: 0; top: .2em;
+    width: 22px; height: 22px; border-radius: 6px;
+    background: color-mix(in srgb, var(--green) 18%, transparent);
+  }
+  .checks li::after {
+    content: ""; position: absolute; left: 7px; top: calc(.2em + 5px);
+    width: 6px; height: 10px; border: solid var(--green); border-width: 0 2.5px 2.5px 0;
+    transform: rotate(45deg);
+  }
+
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; counter-reset: step; }
+  .steps li {
+    counter-increment: step; position: relative;
+    padding: 22px 20px 20px; border-radius: var(--radius);
+    background: var(--surface); border-top: 4px solid var(--c);
+  }
+  .steps li::before {
+    content: "0" counter(step); display: block; margin-bottom: 10px;
+    font: 700 13px/1 var(--mono); color: var(--c);
+  }
+  .steps li strong { display: block; margin-bottom: 6px; font-size: 18px; }
+  .steps li:nth-child(1) { --c: var(--yellow); }
+  .steps li:nth-child(2) { --c: var(--orange); }
+  .steps li:nth-child(3) { --c: var(--magenta); }
+  .steps li:nth-child(4) { --c: var(--violet); }
+
+  .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .card {
+    padding: 20px 22px; border-radius: var(--radius);
+    border: 1px solid var(--border); background: var(--bg);
+    box-shadow: var(--shadow);
+  }
+  .card-icon { display: block; width: 28px; height: 28px; margin-bottom: 12px; color: var(--blue); }
+
+  .metrics { list-style: none; margin: 18px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .metrics li {
+    padding: 16px 18px; border-radius: 12px; background: var(--surface);
+    font-size: 15.5px; line-height: 1.45; position: relative;
+  }
+  .metrics li::before {
+    content: ""; display: block; width: 24px; height: 3px; border-radius: 2px;
+    background: var(--cyan); margin-bottom: 12px;
+  }
+  .note { color: var(--muted); font-style: italic; }
+
+  .cta {
+    margin-top: 16px; padding: 40px 36px; border-radius: 20px;
+    background: var(--base03); color: var(--base1);
+    position: relative; overflow: hidden;
+  }
+  :root[data-theme="dark"] .cta { background: var(--base02); }
+  .cta::after {
+    content: ""; position: absolute; right: -60px; top: -60px; width: 220px; height: 220px; border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--yellow) 35%, transparent), transparent 70%);
+  }
+  .cta h2 { color: var(--base3); }
+  .cta h2 .num { color: var(--yellow); font-size: 22px; }
+  .cta p { max-width: 44em; font-size: 18px; position: relative; z-index: 1; }
+
+  footer {
+    max-width: 960px; margin: 0 auto; padding: 24px; border-top: 1px solid var(--border);
+    font: 13px/1.5 var(--mono); color: var(--muted);
+  }
+
+  @media (max-width: 820px) {
+    .steps { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 560px) {
+    body { font-size: 16px; }
+    .hero { padding: 44px 0 32px; }
+    .steps, .cards { grid-template-columns: 1fr; }
+    .cta { padding: 28px 22px; }
+    .brand-text { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    body { transition: none; }
+  }
+  @media print {
+    .topbar { display: none; }
+    body { background: #fff; color: #222; font-size: 12pt; }
+    .card, .steps li, .callout, .metrics li { break-inside: avoid; box-shadow: none; }
+    .cta { background: #f4f1e8 !important; color: #222; }
+    .cta h2 { color: #000; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><span class="brand-dot" aria-hidden="true"></span><span class="brand-text">AI Software Factory</span></div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Language / Язык">
+        <button type="button" data-set-lang="ru" lang="ru">RU</button>
+        <button type="button" data-set-lang="en" lang="en">EN</button>
+      </div>
+      <button type="button" class="icon-btn" id="theme-toggle" aria-label="Тема">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ======================= РУССКАЯ ВЕРСИЯ ======================= -->
+<main>
+<article class="content" lang="ru">
+  <div class="hero">
+    <span class="eyebrow">Предложение · пилот</span>
+    <h1>Пилот по внедрению <span class="accent">AI Software Factory</span></h1>
+    <p class="lead"><span class="lead-label">Цель</span>Проверить на реальном проекте, какие задачи разработки можно безопасно передать AI-агентам и насколько это улучшает скорость и экономику поставки изменений.</p>
+  </div>
+
+  <section>
+    <h2><span class="num">01</span>Предлагаемый формат</h2>
+    <div class="callout">
+      <p>Ограниченный пилот на <strong>одном репозитории</strong> и <strong>одном согласованном типе задач</strong>. Например: написание тестов, исправление небольших дефектов, типовые изменения или технический долг.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">02</span>Что настроим</h2>
+    <ul class="checks">
+      <li>Подключим фабрику к выбранному Git-репозиторию и, при необходимости, трекеру задач.</li>
+      <li>Настроим изолированное выполнение задач AI-агентом.</li>
+      <li>Определим правила запуска, доступы и ограничения.</li>
+      <li>Добавим автоматические проверки: тесты, линтеры и доступные CI-проверки.</li>
+      <li>Настроим подготовку Pull Request с описанием изменений и результатов проверок.</li>
+      <li>Оставим финальное review и решение о merge за вашей командой.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="num">03</span>Как проходит пилот</h2>
+    <ol class="steps">
+      <li><strong>Исследование</strong>Выбираем сценарий, репозиторий, инструменты и требования безопасности.</li>
+      <li><strong>Настройка</strong>Интегрируем фабрику и конфигурируем workflow и quality gates.</li>
+      <li><strong>Проверка на задачах</strong>Запускаем согласованный набор реальных задач и анализируем результаты.</li>
+      <li><strong>Итоги</strong>Сравниваем результаты с текущим процессом и рекомендуем дальнейшие шаги.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2><span class="num">04</span>Что вы получите</h2>
+    <div class="cards">
+      <div class="card"><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/><path d="M13 5l-2 2 2 2"/></svg>Работающий пилотный workflow от задачи до Pull Request'а.</div>
+      <div class="card"><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>Настроенную среду выполнения и набор проверок.</div>
+      <div class="card"><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Документацию по конфигурации и эксплуатации.</div>
+      <div class="card"><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Отчёт по результатам и рекомендации: что масштабировать, что доработать и что пока не автоматизировать.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">05</span>Как оценим результат</h2>
+    <p>До запуска согласуем базовые показатели и критерии успеха. В частности:</p>
+    <ul class="metrics">
+      <li>время от задачи до PR</li>
+      <li>доля PR, прошедших проверки и принятых командой</li>
+      <li>количество циклов доработки</li>
+      <li>затраты на выполнение и время разработчиков на контроль результата</li>
+    </ul>
+    <p class="note">Конкретные целевые значения определим после изучения проекта — заранее не обещаем фиксированный прирост производительности.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">06</span>Безопасность и контроль</h2>
+    <div class="callout security">
+      <p>Используем только согласованные вами модели и сервисы, минимально необходимые права доступа и изолированную среду. Не предоставляем агенту доступ к production-развёртыванию или секретам без отдельного согласования. Агент готовит изменения и PR; <strong>решение о merge и выпуске остаётся за вашей командой.</strong></p>
+    </div>
+  </section>
+
+  <div class="cta">
+    <h2><span class="num">→</span>Следующий шаг</h2>
+    <p>Провести короткую техническую встречу, выбрать подходящий сценарий и оценить объём, сроки и стоимость пилота. После этого подготовим согласованный план работ.</p>
+  </div>
+</article>
+
+<!-- ======================= ENGLISH VERSION ======================= -->
+<article class="content" lang="en">
+  <div class="hero">
+    <span class="eyebrow">Proposal · pilot</span>
+    <h1><span class="accent">AI Software Factory</span> Implementation Pilot</h1>
+    <p class="lead"><span class="lead-label">Objective</span>Validate on a real project which software engineering tasks can be safely delegated to AI agents, and measure the impact on delivery speed, quality, and cost.</p>
+  </div>
+
+  <section>
+    <h2><span class="num">01</span>Proposed format</h2>
+    <div class="callout">
+      <p>A focused pilot on <strong>one repository</strong> and <strong>one agreed task category</strong>. Examples include test creation, small bug fixes, routine changes, or selected technical-debt tasks.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">02</span>What we will set up</h2>
+    <ul class="checks">
+      <li>Connect the factory to the selected Git repository and, where needed, the issue tracker.</li>
+      <li>Configure isolated execution for AI coding agents.</li>
+      <li>Define task intake rules, permissions, and execution limits.</li>
+      <li>Add automated quality gates, such as tests, linters, and available CI checks.</li>
+      <li>Configure the agent to prepare Pull Requests with change summaries and check results.</li>
+      <li>Keep final review and merge decisions with your engineering team.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="num">03</span>Pilot approach</h2>
+    <ol class="steps">
+      <li><strong>Discovery</strong>Select the use case, repository, tools, and security requirements.</li>
+      <li><strong>Setup</strong>Integrate the factory and configure the workflow and quality gates.</li>
+      <li><strong>Validation</strong>Run an agreed set of real tasks and review the outcomes.</li>
+      <li><strong>Readout</strong>Compare results with the current workflow and recommend next steps.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2><span class="num">04</span>Deliverables</h2>
+    <div class="cards">
+      <div class="card"><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4"/><path d="M13 5l-2 2 2 2"/></svg>A working pilot workflow from task intake to Pull Request.</div>
+      <div class="card"><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>Configured execution environment and automated checks.</div>
+      <div class="card"><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Configuration and operational documentation.</div>
+      <div class="card"><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>An outcome report with recommendations on what to scale, improve, or keep outside automation for now.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">05</span>How success will be measured</h2>
+    <p>We will agree on a baseline and success criteria before the pilot starts. Metrics may include:</p>
+    <ul class="metrics">
+      <li>issue-to-PR lead time</li>
+      <li>the share of PRs that pass checks and are accepted by the team</li>
+      <li>rework cycles</li>
+      <li>execution cost</li>
+      <li>engineer time spent supervising the result</li>
+    </ul>
+    <p class="note">Target values will be set after reviewing the project; no fixed productivity uplift is assumed in advance.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">06</span>Security and human control</h2>
+    <div class="callout security">
+      <p>We will use only client-approved models and services, least-privilege access, and an isolated execution environment. Agents will not receive production deployment access or access to secrets unless explicitly approved. The agent prepares code changes and Pull Requests; <strong>your team retains control over review, merge, and release.</strong></p>
+    </div>
+  </section>
+
+  <div class="cta">
+    <h2><span class="num">→</span>Next step</h2>
+    <p>Schedule a short technical discovery session to select a suitable use case and assess the scope, timeline, and pilot fee. We will then provide an agreed implementation plan.</p>
+  </div>
+</article>
+</main>
+
+<footer>AI Software Factory · Pilot proposal</footer>
+
+<script>
+  (function () {
+    var d = document.documentElement;
+    var meta = {
+      ru: {
+        title: 'Пилот AI Software Factory',
+        desc: 'Пилот по внедрению AI Software Factory: какие задачи разработки можно безопасно передать AI-агентам.',
+        toDark: 'Включить тёмную тему', toLight: 'Включить светлую тему'
+      },
+      en: {
+        title: 'AI Software Factory Pilot',
+        desc: 'AI Software Factory implementation pilot: which engineering tasks can be safely delegated to AI agents.',
+        toDark: 'Switch to dark theme', toLight: 'Switch to light theme'
+      }
+    };
+    var themeBtn = document.getElementById('theme-toggle');
+    var langBtns = document.querySelectorAll('[data-set-lang]');
+
+    function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+    function applyLang(lang) {
+      d.lang = lang;
+      d.dataset.lang = lang;
+      document.title = meta[lang].title;
+      document.querySelector('meta[name="description"]').content = meta[lang].desc;
+      langBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.setLang === lang)); });
+      updateThemeLabel();
+    }
+    function updateThemeLabel() {
+      var m = meta[d.dataset.lang];
+      var label = d.dataset.theme === 'dark' ? m.toLight : m.toDark;
+      themeBtn.setAttribute('aria-label', label);
+      themeBtn.title = label;
+    }
+
+    langBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var lang = b.dataset.setLang;
+        save('lang', lang);
+        applyLang(lang);
+        var url = new URL(location.href);
+        url.searchParams.set('lang', lang);
+        history.replaceState(null, '', url);
+      });
+    });
+
+    themeBtn.addEventListener('click', function () {
+      var next = d.dataset.theme === 'dark' ? 'light' : 'dark';
+      d.dataset.theme = next;
+      save('theme', next);
+      updateThemeLabel();
+    });
+
+    // Следуем системной теме, пока пользователь не выбрал явно
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function (e) {
+      try { if (localStorage.getItem('theme')) return; } catch (err) {}
+      d.dataset.theme = e.matches ? 'dark' : 'light';
+      updateThemeLabel();
+    });
+
+    applyLang(d.dataset.lang);
+  })();
+</script>
+</body>
+</html>
