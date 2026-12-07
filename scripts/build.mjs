@@ -206,8 +206,10 @@ async function main() {
     ...Object.fromEntries(Object.keys(UI_DEFAULTS).map((k) => [k, meta[k] ?? UI_DEFAULTS[k]])),
   }]));
 
+  const CHECK = '<svg class="mi-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const options = langs.map(({ meta }) =>
-    `<option value="${esc(meta.lang)}" lang="${esc(meta.lang)}"${meta === def.meta ? ' selected' : ''}>${esc(meta.name)}</option>`
+    `<button type="button" class="menu-item" role="menuitemradio" aria-checked="${meta === def.meta}" data-value="${esc(meta.lang)}" lang="${esc(meta.lang)}" tabindex="-1">` +
+    `<span class="mi-label">${esc(meta.name)}</span><span class="mi-code">${esc(meta.lang)}</span>${CHECK}</button>`
   ).join('\n          ');
   const footers = langs.map(({ meta }) =>
     `<span lang="${esc(meta.lang)}" data-i18n>${esc(meta.footer ?? meta.title)}</span>`
