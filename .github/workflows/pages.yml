@@ -20,14 +20,24 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build from content/*.md
+        run: npm run build
+
       - name: Check HTML
-        run: npx --yes html-validate@9 site/index.html
+        run: npm run validate
 
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v4
         with:
-          path: site
+          path: dist
 
   deploy:
     if: github.event_name != 'pull_request'
