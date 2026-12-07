@@ -329,7 +329,7 @@ async function main() {
   const html = template.replace(/\{\{(\w+)\}\}/g, (all, k) => {
     if (!(k in vars)) throw new Error(`В шаблоне неизвестная переменная ${all}`);
     return vars[k];
-  });
+  }).replace(/[ \t]+$/gm, ''); // пустая подстановка (например, без контактов) не оставляет пробелов в конце строки
 
   await mkdir(OUT_DIR, { recursive: true });
   await writeFile(join(OUT_DIR, 'index.html'), html);
