@@ -132,33 +132,52 @@
   }
   .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--yellow); box-shadow: 14px 0 0 var(--orange), 28px 0 0 var(--magenta); margin-right: 30px; }
   .controls { display: flex; align-items: center; gap: 8px; }
-  .seg {
-    display: inline-flex; padding: 3px; border-radius: 999px;
-    background: var(--surface); border: 1px solid var(--border);
-  }
-  .seg button {
-    width: 30px; height: 30px; padding: 0; border-radius: 999px;
+  /* Компактные переключатели: круглая кнопка со значком + выпадающее меню */
+  .menu-wrap { position: relative; }
+  .icon-btn {
+    width: 36px; height: 36px; padding: 0; border-radius: 50%;
     display: inline-grid; place-items: center;
-    color: var(--muted); background: none; border: 0; cursor: pointer;
+    color: var(--muted); background: var(--surface);
+    border: 1px solid var(--border); cursor: pointer;
+    transition: color .15s ease, border-color .15s ease;
   }
-  .seg button svg { width: 16px; height: 16px; }
-  .seg button[aria-pressed="true"] { background: var(--bg); color: var(--strong); box-shadow: var(--shadow); }
-  .seg button:hover { color: var(--strong); }
+  .icon-btn:hover, .icon-btn[aria-expanded="true"] { color: var(--strong); border-color: var(--muted); }
+  .icon-btn svg { width: 18px; height: 18px; }
 
-  .lang-picker { position: relative; display: inline-flex; align-items: center; }
-  .lang-picker svg {
-    position: absolute; pointer-events: none; color: var(--muted);
-    width: 16px; height: 16px;
+  /* Кнопка темы показывает значок текущей настройки */
+  .theme-btn .ti { display: none; }
+  :root[data-theme-pref="system"] .theme-btn .ti-system,
+  :root[data-theme-pref="light"] .theme-btn .ti-light,
+  :root[data-theme-pref="dark"] .theme-btn .ti-dark { display: block; }
+
+  .menu {
+    position: absolute; right: 0; top: calc(100% + 8px); z-index: 20;
+    min-width: 180px; max-height: min(70vh, 420px); overflow-y: auto;
+    padding: 6px; border-radius: 12px;
+    background: var(--bg); border: 1px solid var(--border); box-shadow: var(--shadow);
+    opacity: 0; visibility: hidden; transform: translateY(-4px);
+    transition: opacity .15s ease, transform .15s ease, visibility 0s linear .15s;
   }
-  .lang-picker .globe { left: 11px; }
-  .lang-picker .chevron { right: 10px; width: 12px; height: 12px; }
-  .lang-picker select {
-    appearance: none; -webkit-appearance: none;
-    height: 38px; padding: 0 30px 0 33px; border-radius: 999px;
-    font: 600 13px/1 var(--font); color: var(--strong);
-    background: var(--surface); border: 1px solid var(--border); cursor: pointer;
+  .menu.open {
+    opacity: 1; visibility: visible; transform: none;
+    transition: opacity .15s ease, transform .15s ease;
   }
-  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .menu-item {
+    width: 100%; display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border: 0; border-radius: 8px;
+    font: 500 14px/1.2 var(--font); color: var(--text); text-align: left;
+    background: none; cursor: pointer;
+  }
+  .menu-item:hover, .menu-item:focus-visible { background: var(--surface); color: var(--strong); outline: none; }
+  .menu-item > svg { width: 16px; height: 16px; flex: none; }
+  .mi-label { flex: 1; }
+  .mi-code { font: 600 11px/1 var(--mono); text-transform: uppercase; color: var(--muted); }
+  .mi-check { visibility: hidden; color: var(--blue); }
+  .menu-item[aria-checked="true"] { color: var(--strong); font-weight: 650; }
+  .menu-item[aria-checked="true"] .mi-check { visibility: visible; }
+
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .menu, .menu.open, .icon-btn { transition: none; } }
 
   /* ---------- Контент ---------- */
   main { max-width: 960px; margin: 0 auto; padding: 0 24px 80px; }
@@ -290,24 +309,25 @@
   <div class="topbar-inner">
     <div class="brand"><span class="brand-dot" aria-hidden="true"></span><span class="brand-text">AI Software Factory</span></div>
     <div class="controls">
-      <div class="lang-picker">
-        <label for="lang-select" class="sr-only" data-ui="ui_language">Language</label>
-        <svg class="globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-        <select id="lang-select">
+      <div class="menu-wrap" id="lang-menu">
+        <button type="button" class="icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-list" aria-label="Language">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+        </button>
+        <div class="menu" id="lang-list" role="menu">
           {{LANG_OPTIONS}}
-        </select>
-        <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
       </div>
-      <div class="seg" role="group" id="theme-group" aria-label="Theme" data-ui-label="ui_theme">
-        <button type="button" data-theme-set="system" data-ui-label="ui_theme_system" aria-label="System">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+      <div class="menu-wrap" id="theme-menu">
+        <button type="button" class="icon-btn theme-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-list" aria-label="Theme">
+          <svg class="ti ti-system" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+          <svg class="ti ti-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="ti ti-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
         </button>
-        <button type="button" data-theme-set="light" data-ui-label="ui_theme_light" aria-label="Light">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-        </button>
-        <button type="button" data-theme-set="dark" data-ui-label="ui_theme_dark" aria-label="Dark">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
-        </button>
+        <div class="menu" id="theme-list" role="menu">
+          <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-value="system" tabindex="-1"><svg class="mi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="mi-label" data-ui="ui_theme_system">System</span><svg class="mi-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+          <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-value="light" tabindex="-1"><svg class="mi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span class="mi-label" data-ui="ui_theme_light">Light</span><svg class="mi-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+          <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-value="dark" tabindex="-1"><svg class="mi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg><span class="mi-label" data-ui="ui_theme_dark">Dark</span><svg class="mi-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+        </div>
       </div>
     </div>
   </div>
@@ -323,46 +343,109 @@
   (function () {
     var d = document.documentElement;
     var I18N = window.I18N;
-    var select = document.getElementById('lang-select');
-    var themeBtns = document.querySelectorAll('[data-theme-set]');
     var mq = matchMedia('(prefers-color-scheme: dark)');
 
     function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+    function t(key) { return I18N[d.dataset.lang][key]; }
 
-    function applyLang(lang) {
-      var t = I18N[lang];
-      window.setPageLang(lang);
-      select.value = lang;
-      document.title = t.title;
-      document.querySelector('meta[name="description"]').content = t.description;
-      document.querySelectorAll('[data-ui]').forEach(function (el) { el.textContent = t[el.dataset.ui]; });
-      document.querySelectorAll('[data-ui-label]').forEach(function (el) {
-        el.setAttribute('aria-label', t[el.dataset.uiLabel]);
-        if (el.tagName === 'BUTTON') el.title = t[el.dataset.uiLabel];
+    // Выпадающее меню с кнопкой-значком: мышь, клавиатура (стрелки, Home/End, Enter, Esc), клик вне меню.
+    function setupMenu(root, onSelect) {
+      var btn = root.querySelector('.icon-btn');
+      var menu = root.querySelector('.menu');
+      var items = Array.prototype.slice.call(menu.querySelectorAll('.menu-item'));
+
+      function isOpen() { return btn.getAttribute('aria-expanded') === 'true'; }
+      function focusItem(i) { items[(i + items.length) % items.length].focus(); }
+      function checkedIndex() {
+        for (var i = 0; i < items.length; i++) if (items[i].getAttribute('aria-checked') === 'true') return i;
+        return 0;
+      }
+      function open(focusIdx) {
+        closeAll(root);
+        btn.setAttribute('aria-expanded', 'true');
+        menu.classList.add('open');
+        focusItem(focusIdx == null ? checkedIndex() : focusIdx);
+      }
+      function close(returnFocus) {
+        if (!isOpen()) return;
+        btn.setAttribute('aria-expanded', 'false');
+        menu.classList.remove('open');
+        if (returnFocus) btn.focus();
+      }
+      root._close = close;
+
+      btn.addEventListener('click', function () { isOpen() ? close(false) : open(); });
+      btn.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); open(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); open(items.length - 1); }
       });
+      menu.addEventListener('keydown', function (e) {
+        var i = items.indexOf(document.activeElement);
+        if (e.key === 'ArrowDown') { e.preventDefault(); focusItem(i + 1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); focusItem(i - 1); }
+        else if (e.key === 'Home') { e.preventDefault(); focusItem(0); }
+        else if (e.key === 'End') { e.preventDefault(); focusItem(items.length - 1); }
+        else if (e.key === 'Escape') { e.preventDefault(); close(true); }
+        else if (e.key === 'Tab') { close(false); }
+      });
+      items.forEach(function (it) {
+        it.addEventListener('click', function () { onSelect(it.dataset.value); close(true); });
+      });
+      return {
+        btn: btn,
+        check: function (value) {
+          items.forEach(function (it) { it.setAttribute('aria-checked', String(it.dataset.value === value)); });
+        }
+      };
     }
+    var menus = [];
+    function closeAll(except) { menus.forEach(function (m) { if (m !== except) m._close(false); }); }
+    document.addEventListener('click', function (e) {
+      menus.forEach(function (m) { if (!m.contains(e.target)) m._close(false); });
+    });
 
-    function applyTheme(pref) {
-      d.dataset.themePref = pref;
-      d.dataset.theme = pref === 'system' ? (mq.matches ? 'dark' : 'light') : pref;
-      themeBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeSet === pref)); });
-    }
+    var langRoot = document.getElementById('lang-menu');
+    var themeRoot = document.getElementById('theme-menu');
+    menus.push(langRoot, themeRoot);
 
-    select.addEventListener('change', function () {
-      var lang = select.value;
+    var langMenu = setupMenu(langRoot, function (lang) {
       save('lang', lang);
       applyLang(lang);
       var url = new URL(location.href);
       url.searchParams.set('lang', lang);
       history.replaceState(null, '', url);
     });
-
-    themeBtns.forEach(function (b) {
-      b.addEventListener('click', function () {
-        save('theme', b.dataset.themeSet);
-        applyTheme(b.dataset.themeSet);
-      });
+    var themeMenu = setupMenu(themeRoot, function (pref) {
+      save('theme', pref);
+      applyTheme(pref);
     });
+
+    function labelButtons() {
+      var langLabel = t('ui_language') + ': ' + t('name');
+      langMenu.btn.setAttribute('aria-label', langLabel);
+      langMenu.btn.title = langLabel;
+      var themeLabel = t('ui_theme') + ': ' + t('ui_theme_' + d.dataset.themePref);
+      themeMenu.btn.setAttribute('aria-label', themeLabel);
+      themeMenu.btn.title = themeLabel;
+    }
+
+    function applyLang(lang) {
+      window.setPageLang(lang);
+      document.title = t('title');
+      document.querySelector('meta[name="description"]').content = t('description');
+      document.querySelectorAll('[data-ui]').forEach(function (el) { el.textContent = t(el.dataset.ui); });
+      document.getElementById('lang-list').setAttribute('aria-label', t('ui_language'));
+      document.getElementById('theme-list').setAttribute('aria-label', t('ui_theme'));
+      langMenu.check(lang);
+      labelButtons();
+    }
+
+    function applyTheme(pref) {
+      d.dataset.themePref = pref;
+      d.dataset.theme = pref === 'system' ? (mq.matches ? 'dark' : 'light') : pref;
+      themeMenu.check(pref);
+      labelButtons();
+    }
 
     // В режиме "системная" реагируем на смену темы ОС на лету.
     mq.addEventListener('change', function () {
