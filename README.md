@@ -36,6 +36,29 @@ npm run preview   # сборка и просмотр на http://localhost:8765
 
 Посетителю язык подбирается так: параметр `?lang=` в адресе → ранее выбранный язык → языки браузера → язык с `default: true`.
 
+## Контакты в подвале
+
+Ссылки берутся из файла `content/contacts.json`. Формат описан в шаблоне `content/contacts.example.json`:
+
+```json
+{
+  "contacts": [
+    { "type": "linkedin", "url": "https://www.linkedin.com/in/your-profile" },
+    { "type": "github",   "url": "https://github.com/your-username", "label": "your-username" },
+    { "type": "telegram", "url": "https://t.me/your_username", "label": "@your_username" }
+  ]
+}
+```
+
+- `type` — `linkedin`, `github` или `telegram`; от него зависят значок и цвет.
+- `url` — ссылка `https://` на соответствующий сервис.
+- `label` — необязательная подпись; по умолчанию название сервиса.
+- Ссылки показываются в том порядке, в каком указаны в файле. Чтобы убрать контакт, удалите его строку.
+
+Сейчас в `contacts.json` стоят заглушки. Пока они не заменены, сборка выводит предупреждение. Если тип неизвестен или ссылка ведёт не на тот сервис, сборка падает с ошибкой. Если файла нет, подвал собирается без контактов.
+
+Новый тип контакта добавляется в `CONTACT_TYPES` в `scripts/build.mjs` (название, домен, значок) и получает цвет в `src/template.html`.
+
 ## Разметка контента
 
 ```markdown

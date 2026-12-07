@@ -35,6 +35,64 @@ const CARD_ICONS = [
 
 class ContentError extends Error {}
 
+// Контакты в подвале: content/contacts.json (формат — content/contacts.example.json).
+const CONTACTS_FILE = join(CONTENT_DIR, 'contacts.json');
+const CONTACT_TYPES = {
+  linkedin: {
+    name: 'LinkedIn',
+    host: /(^|\.)linkedin\.com$/,
+    icon: '<path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.75h4V21H3zM9.5 9.75h3.8v1.6h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1V21h-4v-4.98c0-1.19-.02-2.72-1.66-2.72-1.66 0-1.91 1.3-1.91 2.63V21h-4z"/>',
+  },
+  github: {
+    name: 'GitHub',
+    host: /(^|\.)github\.com$/,
+    icon: '<path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.5 9.5 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/>',
+  },
+  telegram: {
+    name: 'Telegram',
+    host: /^(t\.me|telegram\.me)$/,
+    icon: '<path d="M21.94 4.6 18.9 19.02c-.23 1.02-.83 1.27-1.69.79l-4.66-3.43-2.25 2.16c-.25.25-.46.46-.94.46l.34-4.74 8.63-7.8c.38-.33-.08-.52-.58-.19L7.08 13.01l-4.6-1.44c-1-.31-1.02-1-.21-1.48L20.24 3.2c.83-.31 1.56.19 1.7 1.4z"/>',
+  },
+};
+
+async function loadContacts() {
+  let src;
+  try {
+    src = await readFile(CONTACTS_FILE, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      console.warn('Предупреждение: нет content/contacts.json — подвал без контактов (шаблон: content/contacts.example.json)');
+      return [];
+    }
+    throw e;
+  }
+  let data;
+  try { data = JSON.parse(src); } catch (e) {
+    throw new ContentError(`contacts.json: некорректный JSON — ${e.message}`);
+  }
+  if (!Array.isArray(data?.contacts)) throw new ContentError('contacts.json: ожидается объект с массивом "contacts"');
+  return data.contacts.map((c, i) => {
+    const where = `contacts.json, контакт #${i + 1}`;
+    const type = CONTACT_TYPES[c?.type];
+    if (!type) throw new ContentError(`${where}: неизвестный type "${c?.type}". Доступны: ${Object.keys(CONTACT_TYPES).join(', ')}`);
+    let url;
+    try { url = new URL(c.url); } catch { throw new ContentError(`${where}: некорректный url "${c.url}"`); }
+    if (url.protocol !== 'https:') throw new ContentError(`${where}: url должен начинаться с https://`);
+    if (!type.host.test(url.hostname)) throw new ContentError(`${where}: url "${c.url}" не похож на ссылку ${type.name}`);
+    if (/your[-_]/i.test(c.url)) console.warn(`Предупреждение: ${where} — заглушка (${c.url}), замените на реальную ссылку`);
+    return { ...type, type: c.type, url: url.href, label: c.label || type.name };
+  });
+}
+
+function renderContacts(contacts) {
+  if (!contacts.length) return '';
+  const items = contacts.map((c) =>
+    `<li><a href="${esc(c.url)}" data-type="${esc(c.type)}" rel="me noopener" target="_blank" aria-label="${esc(c.name)}${c.label !== c.name ? `: ${esc(c.label)}` : ''}">` +
+    `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${c.icon}</svg><span>${esc(c.label)}</span></a></li>`
+  ).join('\n    ');
+  return `<ul class="contacts">\n    ${items}\n  </ul>`;
+}
+
 const esc = (s) => String(s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
@@ -215,6 +273,7 @@ async function main() {
   const footers = langs.map(({ meta }) =>
     `<span lang="${esc(meta.lang)}" data-i18n>${esc(meta.footer ?? meta.title)}</span>`
   ).join('');
+  const contacts = renderContacts(await loadContacts());
 
   const vars = {
     DEFAULT_LANG: esc(def.meta.lang),
@@ -223,6 +282,7 @@ async function main() {
     LANG_OPTIONS: options,
     ARTICLES: langs.map((l) => l.html).join('\n\n'),
     FOOTERS: footers,
+    CONTACTS: contacts,
     // </ экранируем, чтобы JSON не закрыл тег <script>
     I18N_JSON: JSON.stringify(i18n).replace(/</g, '\\u003c'),
     DEFAULT_LANG_JSON: JSON.stringify(def.meta.lang),
