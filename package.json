@@ -1,0 +1,25 @@
+{
+  "name": "software-factory-pilot-proposal",
+  "version": "1.0.0",
+  "description": "Software Factory pilot proposal landing page",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "validate": "html-validate dist/index.html",
+    "check": "npm run build && npm run validate",
+    "preview": "npm run build && python3 -m http.server 8765 -d dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oinsio/software-factory-pilot-proposal.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/oinsio/software-factory-pilot-proposal/issues"
+  },
+  "homepage": "https://github.com/oinsio/software-factory-pilot-proposal#readme",
+  "devDependencies": {
+    "html-validate": "^9.7.2",
+    "marked": "^18.4.0"
+  },
+  "private": true
+}
