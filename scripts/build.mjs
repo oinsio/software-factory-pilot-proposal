@@ -53,7 +53,15 @@ const CONTACT_TYPES = {
     host: /^(t\.me|telegram\.me)$/,
     icon: '<path d="M21.94 4.6 18.9 19.02c-.23 1.02-.83 1.27-1.69.79l-4.66-3.43-2.25 2.16c-.25.25-.46.46-.94.46l.34-4.74 8.63-7.8c.38-.33-.08-.52-.58-.19L7.08 13.01l-4.6-1.44c-1-.31-1.02-1-.21-1.48L20.24 3.2c.83-.31 1.56.19 1.7 1.4z"/>',
   },
+  email: {
+    name: 'Email',
+    email: true,
+    icon: '<path fill-rule="evenodd" d="M3.5 5h17A1.5 1.5 0 0 1 22 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 17.5v-11A1.5 1.5 0 0 1 3.5 5zM4 7.6v2.3l8 5.2 8-5.2V7.6l-8 5.2z"/>',
+  },
 };
+
+const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+const isPlaceholder = (v) => /your[-_.]/i.test(v) || /@example\.(com|org|net)$/i.test(v);
 
 async function loadContacts() {
   let src;
@@ -75,11 +83,20 @@ async function loadContacts() {
     const where = `contacts.json, контакт #${i + 1}`;
     const type = CONTACT_TYPES[c?.type];
     if (!type) throw new ContentError(`${where}: неизвестный type "${c?.type}". Доступны: ${Object.keys(CONTACT_TYPES).join(', ')}`);
+    if (typeof c.url !== 'string' || !c.url.trim()) {
+      throw new ContentError(`${where} (${c.type}): не заполнен url. Чтобы не показывать контакт, удалите его из файла`);
+    }
+    const raw = c.url.trim();
+    if (isPlaceholder(raw)) console.warn(`Предупреждение: ${where} — заглушка (${raw}), замените на реальное значение`);
+    if (type.email) {
+      const address = raw.replace(/^mailto:/i, '');
+      if (!EMAIL_RE.test(address)) throw new ContentError(`${where}: некорректный email "${raw}"`);
+      return { ...type, type: c.type, url: `mailto:${address}`, label: c.label || type.name };
+    }
     let url;
-    try { url = new URL(c.url); } catch { throw new ContentError(`${where}: некорректный url "${c.url}"`); }
+    try { url = new URL(raw); } catch { throw new ContentError(`${where}: некорректный url "${raw}"`); }
     if (url.protocol !== 'https:') throw new ContentError(`${where}: url должен начинаться с https://`);
-    if (!type.host.test(url.hostname)) throw new ContentError(`${where}: url "${c.url}" не похож на ссылку ${type.name}`);
-    if (/your[-_]/i.test(c.url)) console.warn(`Предупреждение: ${where} — заглушка (${c.url}), замените на реальную ссылку`);
+    if (!type.host.test(url.hostname)) throw new ContentError(`${where}: url "${raw}" не похож на ссылку ${type.name}`);
     return { ...type, type: c.type, url: url.href, label: c.label || type.name };
   });
 }
@@ -87,7 +104,7 @@ async function loadContacts() {
 function renderContacts(contacts) {
   if (!contacts.length) return '';
   const items = contacts.map((c) =>
-    `<li><a href="${esc(c.url)}" data-type="${esc(c.type)}" rel="me noopener" target="_blank" aria-label="${esc(c.name)}${c.label !== c.name ? `: ${esc(c.label)}` : ''}">` +
+    `<li><a href="${esc(c.url)}" data-type="${esc(c.type)}" rel="me noopener"${c.email ? '' : ' target="_blank"'} aria-label="${esc(c.name)}${c.label !== c.name ? `: ${esc(c.label)}` : ''}">` +
     `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${c.icon}</svg><span>${esc(c.label)}</span></a></li>`
   ).join('\n    ');
   return `<ul class="contacts">\n    ${items}\n  </ul>`;

@@ -2,6 +2,7 @@
   "contacts": [
     { "type": "linkedin", "url": "https://www.linkedin.com/in/your-profile" },
     { "type": "github", "url": "https://github.com/your-username" },
-    { "type": "telegram", "url": "https://t.me/your_username" }
+    { "type": "telegram", "url": "https://t.me/your_username" },
+    { "type": "email", "url": "your.name@example.com" }
   ]
 }
