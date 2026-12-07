@@ -15,8 +15,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  # Проверка pull request и ручных запусков с других веток: выполняется код этой ветки,
+  # поэтому без окружения и без секрета — страница собирается без контактов и не публикуется.
+  check:
+    if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      # Установочные скрипты зависимостей не выполняем: для сборки они не нужны.
+      - run: npm ci --ignore-scripts
+
+      - name: Build from content/*.md
+        run: npm run build
+
+      - name: Check HTML
+        run: npm run validate
+
+  # Сборка для сайта — только из main. Окружение github-pages нужно ради секрета:
+  # секрет окружения GitHub выдаёт лишь тем веткам, которым разрешён деплой
+  # (Settings → Environments → github-pages → Deployment branches), и это правило
+  # нельзя обойти правкой workflow в другой ветке.
+  build:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: github-pages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,21 +64,18 @@ jobs:
         run: npm run build
         env:
           # Контакты для подвала (JSON, формат — content/contacts.example.json).
-          # Settings → Secrets and variables → Actions → секрет CONTACTS_JSON.
-          # В сборку pull request секрет не передаём: там выполняется код из ветки PR.
-          CONTACTS_JSON: ${{ github.event_name != 'pull_request' && secrets.CONTACTS_JSON || '' }}
+          # Settings → Environments → github-pages → Environment secrets → CONTACTS_JSON.
+          CONTACTS_JSON: ${{ secrets.CONTACTS_JSON }}
 
       - name: Check HTML
         run: npm run validate
 
       - name: Upload Pages artifact
-        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist
 
   deploy:
-    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:
