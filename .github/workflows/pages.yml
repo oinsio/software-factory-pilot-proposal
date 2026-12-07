@@ -29,6 +29,10 @@ jobs:
 
       - name: Build from content/*.md
         run: npm run build
+        env:
+          # Контакты для подвала (JSON, формат — content/contacts.example.json).
+          # Settings → Secrets and variables → Actions → секрет CONTACTS_JSON.
+          CONTACTS_JSON: ${{ secrets.CONTACTS_JSON }}
 
       - name: Check HTML
         run: npm run validate
