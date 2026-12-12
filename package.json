@@ -4,7 +4,7 @@
   "description": "Software Factory pilot proposal landing page",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "validate": "html-validate dist/index.html",
+    "validate": "html-validate \"dist/*.html\"",
     "check": "npm run build && npm run validate",
     "preview": "npm run build && python3 -m http.server 8765 --bind 127.0.0.1 -d dist"
   },
