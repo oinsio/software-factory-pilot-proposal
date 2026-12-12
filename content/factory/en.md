@@ -2,6 +2,7 @@
 lang: en
 name: English
 nav: About the factory
+nav_order: 2
 title: The factory as the next step in working with AI agents
 description: Which traits of AI models get in the way of software development, what teams run into, and how AI Software Factory deals with it.
 eyebrow: About the factory

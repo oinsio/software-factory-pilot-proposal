@@ -127,6 +127,21 @@ async function loadContacts() {
 // только при наведении, фокусе или клике. Простые сборщики адресов её не увидят.
 const encodeHref = (href) => Buffer.from([...href].reverse().join(''), 'utf8').toString('base64');
 
+// Ссылка для связи в тексте страницы ведёт на один контакт из подвала, первый по этому списку.
+const CONTACT_PRIORITY = ['telegram', 'email', 'linkedin', 'github'];
+let primaryContact = null;
+const pickPrimaryContact = (contacts) => CONTACT_PRIORITY
+  .map((type) => contacts.find((c) => c.type === type)).find(Boolean) ?? null;
+
+// Абзац, в котором только ссылка "[текст](contact:)", становится ссылкой для связи.
+// Если контактов нет, абзац не выводится совсем.
+const CONTACT_LINK_RE = /^\[([^\]\n]+)\]\(contact:\)$/;
+function renderContactButton(text) {
+  if (!primaryContact) return '';
+  const c = primaryContact;
+  return `<p class="contact-action"><a href="#" data-type="${esc(c.type)}" data-c="${encodeHref(c.href)}">${inline(text)}</a></p>\n`;
+}
+
 function renderContacts(contacts) {
   if (!contacts.length) return '';
   const items = contacts.map((c) =>
@@ -149,13 +164,15 @@ const SAFE_URL = /^(https?:|mailto:|#|\/|\.{0,2}\/|[^:]*$)/i;
 // Браузер раскодирует сущности в href: "javascript&#58;…" превратится в "javascript:…".
 const URL_ENTITY = /&#|&[a-z][a-z0-9]*;/i;
 let currentFile = 'content';
-function checkSafe(tokens) {
+function checkSafe(tokens, { allowContact = false } = {}) {
   walkTokens(tokens, (t) => {
     if (t.type === 'html') {
       throw new ContentError(`${currentFile}: HTML-разметка в тексте запрещена: "${t.raw.trim().slice(0, 60)}"`);
     }
     if (t.type === 'link' || t.type === 'image') {
       const href = t.href.trim();
+      // contact: допустим только как отдельный абзац (ссылка для связи), см. renderBlocks.
+      if (allowContact && t.type === 'link' && href === 'contact:') return;
       if (!SAFE_URL.test(href) || URL_ENTITY.test(href)) {
         throw new ContentError(`${currentFile}: недопустимая ссылка "${t.href}" — разрешены https://, http://, mailto: и относительные, без HTML-сущностей (&#58; и т. п.)`);
       }
@@ -197,6 +214,8 @@ function renderBlocks(tokens, { lang, layout }) {
   for (const t of tokens) {
     if (t.type === 'space' || t.type === 'hr') continue;
     if (t.type === 'paragraph') {
+      const contact = t.text.trim().match(CONTACT_LINK_RE);
+      if (contact) { out += renderContactButton(contact[1]); continue; }
       const note = layout === 'metrics' && seenList;
       out += `<p${note ? ' class="note"' : ''}>${inline(t.text)}</p>\n`;
     } else if (t.type === 'list') {
@@ -245,7 +264,7 @@ function renderList(list, { lang, layout }) {
 function renderLanguage({ meta, body }, file) {
   const lang = meta.lang;
   currentFile = file;
-  const tokens = checkSafe(new Lexer().lex(body));
+  const tokens = checkSafe(new Lexer().lex(body), { allowContact: true });
 
   // Делим документ: всё до первого "##" — шапка (hero), дальше — разделы.
   const hero = [];
@@ -272,9 +291,13 @@ function renderLanguage({ meta, body }, file) {
   if (meta.eyebrow) heroHtml += `<span class="eyebrow">${esc(meta.eyebrow)}</span>\n`;
   // Жирный текст в заголовке выделяется акцентным цветом.
   heroHtml += `<h1>${inline(h1.text).replace(/<strong>/g, '<span class="accent">').replace(/<\/strong>/g, '</span>')}</h1>\n`;
+  let heroParagraphs = 0;
   for (const t of hero) {
     if (t === h1 || t.type === 'space') continue;
-    if (t.type === 'paragraph') {
+    if (t.type === 'paragraph' && ++heroParagraphs > 1) {
+      // Второй и следующие абзацы шапки — короткие примечания мельче лида.
+      heroHtml += `<p class="hero-note">${inline(t.text)}</p>\n`;
+    } else if (t.type === 'paragraph') {
       // "**Подпись**\nтекст" → лид с подписью
       const m = t.text.match(/^\*\*(.+?)\*\*[ \t]*\n([\s\S]+)$/);
       heroHtml += m
@@ -337,6 +360,8 @@ async function loadPage(slug, dir) {
 }
 
 async function main() {
+  const contactList = await loadContacts();
+  primaryContact = pickPrimaryContact(contactList);
   const pages = [await loadPage('index', CONTENT_DIR)];
   const dirs = (await readdir(CONTENT_DIR, { withFileTypes: true }))
     .filter((e) => e.isDirectory()).map((e) => e.name).sort();
@@ -372,8 +397,23 @@ async function main() {
     }
   }
 
+  // Порядок пунктов меню задаёт поле nav_order (целое число, одинаковое во всех языках страницы).
+  // Страницы без него идут после остальных: сначала главная, потом по имени папки.
+  for (const page of pages) {
+    const values = [...new Set(page.langs.map((l) => l.meta.nav_order).filter((v) => v !== undefined))];
+    if (values.length > 1) {
+      throw new ContentError(`content/${page.slug === 'index' ? '' : `${page.slug}/`}: nav_order различается в языках страницы (${values.join(', ')})`);
+    }
+    if (values.length && !/^-?\d+$/.test(String(values[0]))) {
+      throw new ContentError(`content/${page.slug === 'index' ? '' : `${page.slug}/`}: nav_order должен быть целым числом, а не "${values[0]}"`);
+    }
+    page.navOrder = values.length ? Number(values[0]) : Infinity;
+  }
+  // sort устойчивый; сравнение без вычитания, потому что Infinity - Infinity даёт NaN.
+  const navPages = pages.slice().sort((a, b) => (a.navOrder < b.navOrder ? -1 : a.navOrder > b.navOrder ? 1 : 0));
+
   const CHECK = '<svg class="mi-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-  const contacts = renderContacts(await loadContacts());
+  const contacts = renderContacts(contactList);
   const template = await readFile(TEMPLATE, 'utf8');
   const countScripts = (s) => (s.match(/<script\b/gi) ?? []).length;
   await mkdir(OUT_DIR, { recursive: true });
@@ -396,7 +436,7 @@ async function main() {
     ).join('');
     // Меню страниц: названия на всех языках, лишние скрывает то же правило, что и тексты.
     const nav = pages.length > 1
-      ? '<nav class="nav">\n      ' + pages.map((p) =>
+      ? '<nav class="nav">\n      ' + navPages.map((p) =>
         `<a href="${pageHref(p.slug)}"${p === page ? ' aria-current="page"' : ''}>` +
         p.langs.map(({ meta }) => `<span lang="${esc(meta.lang)}" data-i18n>${esc(meta.nav)}</span>`).join('') + '</a>'
       ).join('\n      ') + '\n    </nav>'

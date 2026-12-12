@@ -2,6 +2,7 @@
 lang: en
 name: English
 nav: Pilot proposal
+nav_order: 1
 title: AI Software Factory Pilot
 description: AI Software Factory implementation pilot — which engineering tasks can be safely delegated to AI agents.
 eyebrow: Proposal · pilot
@@ -17,6 +18,8 @@ ui_theme_dark: Dark
 
 **Objective**  
 Validate on a real project which software engineering tasks can be safely delegated to AI agents, and measure the impact on delivery speed, quality, and cost.
+
+New to the factory? Start with [how it works and what problems it solves](factory.html).
 
 ## Proposed format {.callout}
 
@@ -64,3 +67,5 @@ We will use only client-approved models and services, least-privilege access, an
 ## Next step {.cta}
 
 Schedule a short technical discovery session to select a suitable use case and assess the scope, timeline, and pilot fee. We will then provide an agreed implementation plan.
+
+[Get in touch about the pilot](contact:)
