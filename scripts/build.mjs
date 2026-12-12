@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Собирает одностраничник из content/*.md: каждый файл — отдельный язык.
-// Использование: node scripts/build.mjs  →  dist/index.html
+// Собирает сайт из content/: каждый .md файл — страница на одном языке.
+// content/*.md → dist/index.html, content/<имя>/*.md → dist/<имя>.html.
+// Использование: node scripts/build.mjs
 
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -8,13 +9,14 @@ import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Lexer, Parser, walkTokens } from 'marked';
 import { faviconSvg, icoIcon, pngIcon } from './icons.mjs';
+import { renderDiagram } from './diagrams.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CONTENT_DIR = join(root, 'content');
 const TEMPLATE = join(root, 'src', 'template.html');
 const OUT_DIR = join(root, 'dist');
 
-const LAYOUTS = new Set(['callout', 'security', 'checks', 'steps', 'cards', 'metrics', 'cta']);
+const LAYOUTS = new Set(['callout', 'security', 'checks', 'steps', 'numbered', 'points', 'cards', 'metrics', 'cta']);
 
 // UI-строки по умолчанию: если в front matter языка их нет, берутся эти.
 const UI_DEFAULTS = {
@@ -200,6 +202,10 @@ function renderBlocks(tokens, { lang, layout }) {
     } else if (t.type === 'list') {
       seenList = true;
       out += renderList(t, { lang, layout });
+    } else if (t.type === 'code' && /^diagram(\s|$)/.test(t.lang ?? '')) {
+      // ```diagram <вид> — схема, подписи которой заданы в тексте (см. diagrams.mjs)
+      try { out += renderDiagram(t.lang.split(/\s+/)[1] ?? '', t.text); }
+      catch (e) { throw new ContentError(`${currentFile}: ${e.message}`); }
     } else {
       out += parseBlock(t.raw);
     }
@@ -212,8 +218,11 @@ function renderList(list, { lang, layout }) {
   switch (layout) {
     case 'checks':
       return `<ul class="checks">\n${items.map((i) => `  <li>${inline(i)}</li>`).join('\n')}\n</ul>\n`;
+    case 'points':
+      return `<ul class="points">\n${items.map((i) => `  <li>${inline(i)}</li>`).join('\n')}\n</ul>\n`;
     case 'steps':
-      return `<ol class="steps">\n${items.map((i) => {
+    case 'numbered':
+      return `<ol class="${layout}">\n${items.map((i) => {
         // "**Название:** текст" → карточка шага с заголовком
         const m = i.match(/^\*\*(.+?)\*\*\s*[:.—-]?\s*([\s\S]*)$/);
         if (!m) return `  <li>${inline(i)}</li>`;
@@ -296,98 +305,149 @@ function renderLanguage({ meta, body }, file) {
   return `<article class="content" lang="${esc(lang)}" data-i18n>\n${heroHtml}\n${sectionsHtml}</article>`;
 }
 
-async function main() {
-  const files = (await readdir(CONTENT_DIR)).filter((f) => f.endsWith('.md')).sort();
-  if (!files.length) throw new ContentError('В content/ нет ни одного .md файла');
+const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const pageHref = (slug) => (slug === 'index' ? './' : `${slug}.html`);
+
+// Страница — набор .md файлов, по одному на язык. Главная лежит прямо в content/,
+// остальные — в подпапках: content/<имя>/ru.md → dist/<имя>.html.
+async function loadPage(slug, dir) {
+  const prefix = slug === 'index' ? '' : `${slug}/`;
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.md')).sort();
+  if (!files.length) throw new ContentError(`В content/${prefix} нет ни одного .md файла`);
 
   const langs = [];
   for (const f of files) {
-    const src = await readFile(join(CONTENT_DIR, f), 'utf8');
-    const parsed = parseFrontMatter(src, f);
+    const file = prefix + f;
+    const src = await readFile(join(dir, f), 'utf8');
+    const parsed = parseFrontMatter(src, file);
     const meta = parsed.meta;
     meta.lang ||= basename(f, '.md');
     if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(meta.lang)) {
-      throw new ContentError(`${f}: некорректный код языка "${meta.lang}" (ожидается, например, ru, en, pt-BR)`);
+      throw new ContentError(`${file}: некорректный код языка "${meta.lang}" (ожидается, например, ru, en, pt-BR)`);
     }
     for (const k of ['name', 'title']) {
-      if (!meta[k]) throw new ContentError(`${f}: в front matter нет обязательного поля "${k}"`);
+      if (!meta[k]) throw new ContentError(`${file}: в front matter нет обязательного поля "${k}"`);
     }
     if (langs.some((l) => l.meta.lang === meta.lang)) {
-      throw new ContentError(`${f}: язык "${meta.lang}" уже объявлен в другом файле`);
+      throw new ContentError(`${file}: язык "${meta.lang}" уже объявлен в другом файле этой страницы`);
     }
-    langs.push({ file: f, meta, html: renderLanguage(parsed, f) });
+    langs.push({ file, meta, html: renderLanguage(parsed, file) });
+  }
+  return { slug, langs };
+}
+
+async function main() {
+  const pages = [await loadPage('index', CONTENT_DIR)];
+  const dirs = (await readdir(CONTENT_DIR, { withFileTypes: true }))
+    .filter((e) => e.isDirectory()).map((e) => e.name).sort();
+  for (const name of dirs) {
+    if (name === 'index' || !SLUG_RE.test(name)) {
+      throw new ContentError(`content/${name}/: имя папки страницы должно состоять из строчных латинских букв, цифр и дефисов и не может быть "index"`);
+    }
+    pages.push(await loadPage(name, join(CONTENT_DIR, name)));
   }
 
-  const defaults = langs.filter((l) => l.meta.default === true);
+  // Язык по умолчанию задаёт главная страница. Набор языков у всех страниц одинаковый:
+  // иначе переключатель языка на одной из них показал бы пустую страницу.
+  const home = pages[0];
+  const defaults = home.langs.filter((l) => l.meta.default === true);
   if (defaults.length > 1) {
     throw new ContentError(`"default: true" указан в нескольких файлах: ${defaults.map((l) => l.file).join(', ')}`);
   }
-  const def = defaults[0] ?? langs[0];
-
-  const i18n = Object.fromEntries(langs.map(({ meta }) => [meta.lang, {
-    name: meta.name,
-    title: meta.title,
-    description: meta.description ?? '',
-    ...Object.fromEntries(Object.keys(UI_DEFAULTS).map((k) => [k, meta[k] ?? UI_DEFAULTS[k]])),
-  }]));
-
-  const CHECK = '<svg class="mi-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-  const options = langs.map(({ meta }) =>
-    `<button type="button" class="menu-item" role="menuitemradio" aria-checked="${meta === def.meta}" data-value="${esc(meta.lang)}" lang="${esc(meta.lang)}" tabindex="-1">` +
-    `<span class="mi-label">${esc(meta.name)}</span><span class="mi-code">${esc(meta.lang)}</span>${CHECK}</button>`
-  ).join('\n          ');
-  const footers = langs.map(({ meta }) =>
-    `<span lang="${esc(meta.lang)}" data-i18n>${esc(meta.footer ?? meta.title)}</span>`
-  ).join('');
-  const contacts = renderContacts(await loadContacts());
-
-  const vars = {
-    DEFAULT_LANG: esc(def.meta.lang),
-    TITLE: esc(def.meta.title),
-    DESCRIPTION: esc(def.meta.description ?? ''),
-    LANG_OPTIONS: options,
-    ARTICLES: langs.map((l) => l.html).join('\n\n'),
-    FOOTERS: footers,
-    CONTACTS: contacts,
-    // </ экранируем, чтобы JSON не закрыл тег <script>
-    I18N_JSON: JSON.stringify(i18n).replace(/</g, '\\u003c'),
-    DEFAULT_LANG_JSON: JSON.stringify(def.meta.lang),
-  };
-  const template = await readFile(TEMPLATE, 'utf8');
-  const CSP_MARK = '\u0000CSP\u0000';
-  vars.CSP = CSP_MARK;
-  let html = template.replace(/\{\{(\w+)\}\}/g, (all, k) => {
-    if (!(k in vars)) throw new Error(`В шаблоне неизвестная переменная ${all}`);
-    return vars[k];
-  }).replace(/[ \t]+$/gm, ''); // пустая подстановка (например, без контактов) не оставляет пробелов в конце строки
-
-  // Скрипты на странице — только те, что есть в шаблоне. Хеши ниже считаются по готовому
-  // HTML, и без этой проверки скрипт, проскочивший через фильтр контента, попал бы в CSP.
-  const countScripts = (s) => (s.match(/<script\b/gi) ?? []).length;
-  if (countScripts(html) !== countScripts(template)) {
-    throw new ContentError(`в собранной странице ${countScripts(html)} тегов <script>, а в шаблоне ${countScripts(template)} — лишний скрипт пришёл из контента`);
+  const defLang = (defaults[0] ?? home.langs[0]).meta.lang;
+  const codes = home.langs.map((l) => l.meta.lang);
+  for (const page of pages.slice(1)) {
+    const own = page.langs.map((l) => l.meta.lang);
+    const missing = codes.filter((c) => !own.includes(c));
+    const extra = own.filter((c) => !codes.includes(c));
+    if (missing.length || extra.length) {
+      throw new ContentError(`content/${page.slug}/: языки страницы должны совпадать с главной (${codes.join(', ')})` +
+        (missing.length ? `; не хватает: ${missing.join(', ')}` : '') + (extra.length ? `; лишние: ${extra.join(', ')}` : ''));
+    }
+    page.langs.sort((a, b) => codes.indexOf(a.meta.lang) - codes.indexOf(b.meta.lang));
+  }
+  if (pages.length > 1) {
+    for (const page of pages) for (const l of page.langs) {
+      if (!l.meta.nav) throw new ContentError(`${l.file}: в front matter нет поля "nav" — названия страницы в меню`);
+    }
   }
 
-  // Content-Security-Policy: выполняются только наши встроенные скрипты (по их sha256),
-  // внешние ресурсы не загружаются. Хеши считаются по готовому HTML, поэтому — последним шагом.
-  const scriptHashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-    .map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
-  const csp = [
-    "default-src 'none'",
-    `script-src ${scriptHashes.join(' ')}`,
-    "style-src 'unsafe-inline'", // стиль языка меняется скриптом, хешем его не описать
-    "img-src 'self'",
-    "base-uri 'none'",
-    "form-action 'none'",
-  ].join('; ');
-  html = html.replace(CSP_MARK, csp);
-
+  const CHECK = '<svg class="mi-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const contacts = renderContacts(await loadContacts());
+  const template = await readFile(TEMPLATE, 'utf8');
+  const countScripts = (s) => (s.match(/<script\b/gi) ?? []).length;
   await mkdir(OUT_DIR, { recursive: true });
-  await writeFile(join(OUT_DIR, 'index.html'), html);
+
+  for (const page of pages) {
+    const def = page.langs.find((l) => l.meta.lang === defLang);
+    const i18n = Object.fromEntries(page.langs.map(({ meta }) => [meta.lang, {
+      name: meta.name,
+      title: meta.title,
+      description: meta.description ?? '',
+      ...Object.fromEntries(Object.keys(UI_DEFAULTS).map((k) => [k, meta[k] ?? UI_DEFAULTS[k]])),
+    }]));
+
+    const options = page.langs.map(({ meta }) =>
+      `<button type="button" class="menu-item" role="menuitemradio" aria-checked="${meta === def.meta}" data-value="${esc(meta.lang)}" lang="${esc(meta.lang)}" tabindex="-1">` +
+      `<span class="mi-label">${esc(meta.name)}</span><span class="mi-code">${esc(meta.lang)}</span>${CHECK}</button>`
+    ).join('\n          ');
+    const footers = page.langs.map(({ meta }) =>
+      `<span lang="${esc(meta.lang)}" data-i18n>${esc(meta.footer ?? meta.title)}</span>`
+    ).join('');
+    // Меню страниц: названия на всех языках, лишние скрывает то же правило, что и тексты.
+    const nav = pages.length > 1
+      ? '<nav class="nav">\n      ' + pages.map((p) =>
+        `<a href="${pageHref(p.slug)}"${p === page ? ' aria-current="page"' : ''}>` +
+        p.langs.map(({ meta }) => `<span lang="${esc(meta.lang)}" data-i18n>${esc(meta.nav)}</span>`).join('') + '</a>'
+      ).join('\n      ') + '\n    </nav>'
+      : '';
+
+    const CSP_MARK = '\u0000CSP\u0000';
+    const vars = {
+      DEFAULT_LANG: esc(defLang),
+      TITLE: esc(def.meta.title),
+      DESCRIPTION: esc(def.meta.description ?? ''),
+      LANG_OPTIONS: options,
+      NAV: nav,
+      ARTICLES: page.langs.map((l) => l.html).join('\n\n'),
+      FOOTERS: footers,
+      CONTACTS: contacts,
+      // </ экранируем, чтобы JSON не закрыл тег <script>
+      I18N_JSON: JSON.stringify(i18n).replace(/</g, '\\u003c'),
+      DEFAULT_LANG_JSON: JSON.stringify(defLang),
+      CSP: CSP_MARK,
+    };
+    let html = template.replace(/\{\{(\w+)\}\}/g, (all, k) => {
+      if (!(k in vars)) throw new Error(`В шаблоне неизвестная переменная ${all}`);
+      return vars[k];
+    }).replace(/[ \t]+$/gm, ''); // пустая подстановка (например, без контактов) не оставляет пробелов в конце строки
+
+    // Скрипты на странице — только те, что есть в шаблоне. Хеши ниже считаются по готовому
+    // HTML, и без этой проверки скрипт, проскочивший через фильтр контента, попал бы в CSP.
+    if (countScripts(html) !== countScripts(template)) {
+      throw new ContentError(`в собранной странице ${page.slug}.html ${countScripts(html)} тегов <script>, а в шаблоне ${countScripts(template)} — лишний скрипт пришёл из контента`);
+    }
+
+    // Content-Security-Policy: выполняются только наши встроенные скрипты (по их sha256),
+    // внешние ресурсы не загружаются. Хеши считаются по готовому HTML, поэтому — последним шагом.
+    const scriptHashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+      .map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+    const csp = [
+      "default-src 'none'",
+      `script-src ${scriptHashes.join(' ')}`,
+      "style-src 'unsafe-inline'", // стиль языка меняется скриптом, хешем его не описать
+      "img-src 'self'",
+      "base-uri 'none'",
+      "form-action 'none'",
+    ].join('; ');
+    html = html.replace(CSP_MARK, csp);
+    await writeFile(join(OUT_DIR, `${page.slug}.html`), html);
+  }
+
   await writeFile(join(OUT_DIR, 'favicon.svg'), faviconSvg());
   await writeFile(join(OUT_DIR, 'favicon.ico'), icoIcon());
   await writeFile(join(OUT_DIR, 'apple-touch-icon.png'), pngIcon(180, { rounded: false }));
-  console.log(`Собрано dist/ (index.html, иконки): ${langs.map((l) => l.meta.lang).join(', ')} (по умолчанию: ${def.meta.lang})`);
+  console.log(`Собрано dist/ (${pages.map((p) => `${p.slug}.html`).join(', ')}, иконки): ${codes.join(', ')} (по умолчанию: ${defLang})`);
 }
 
 main().catch((e) => {

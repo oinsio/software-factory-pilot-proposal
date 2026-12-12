@@ -1,6 +1,7 @@
 ---
 lang: en
 name: English
+nav: Pilot proposal
 title: AI Software Factory Pilot
 description: AI Software Factory implementation pilot — which engineering tasks can be safely delegated to AI agents.
 eyebrow: Proposal · pilot

@@ -144,6 +144,15 @@
     font: 600 14px/1 var(--mono); letter-spacing: .02em; color: var(--strong);
   }
   .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--yellow); box-shadow: 14px 0 0 var(--orange), 28px 0 0 var(--magenta); margin-right: 30px; }
+  .nav { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  .nav a {
+    padding: 6px 10px; border-radius: 8px;
+    font: 500 14px/1.2 var(--font); color: var(--muted); text-decoration: none; white-space: nowrap;
+    transition: color .15s ease, background-color .15s ease;
+  }
+  .nav a:hover { color: var(--strong); background: var(--surface); }
+  .nav a[aria-current="page"] { color: var(--strong); font-weight: 650; background: var(--surface); }
+  .nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .controls { display: flex; align-items: center; gap: 8px; }
   /* Компактные переключатели: круглая кнопка со значком + выпадающее меню */
   .menu-wrap { position: relative; }
@@ -249,10 +258,47 @@
     font: 700 13px/1 var(--mono); color: var(--c);
   }
   .steps li strong { display: block; margin-bottom: 6px; font-size: 18px; }
-  .steps li:nth-child(1) { --c: var(--yellow); }
-  .steps li:nth-child(2) { --c: var(--orange); }
-  .steps li:nth-child(3) { --c: var(--magenta); }
-  .steps li:nth-child(4) { --c: var(--violet); }
+  :is(.steps, .numbered) li:nth-child(1) { --c: var(--yellow); }
+  :is(.steps, .numbered) li:nth-child(2) { --c: var(--orange); }
+  :is(.steps, .numbered) li:nth-child(3) { --c: var(--magenta); }
+  :is(.steps, .numbered) li:nth-child(4) { --c: var(--violet); }
+  :is(.steps, .numbered) li:nth-child(5) { --c: var(--blue); }
+  :is(.steps, .numbered) li:nth-child(6) { --c: var(--cyan); }
+
+  /* Нумерованный список с длинным текстом: карточки одна под другой */
+  .numbered { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 14px; counter-reset: step; }
+  .numbered li {
+    counter-increment: step; position: relative;
+    padding: 20px 24px 20px 72px; border-radius: var(--radius);
+    background: var(--surface); border-left: 4px solid var(--c);
+  }
+  .numbered li::before {
+    content: "0" counter(step); position: absolute; left: 22px; top: 25px;
+    font: 700 15px/1 var(--mono); color: var(--c);
+  }
+  .numbered li > strong:first-child { display: block; margin-bottom: 6px; font-size: 18px; line-height: 1.35; }
+
+  .points { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 12px; }
+  .points li { position: relative; padding-left: 26px; }
+  .points li::before {
+    content: ""; position: absolute; left: 4px; top: .62em;
+    width: 8px; height: 8px; border-radius: 50%; background: var(--orange);
+  }
+  .checks { margin-bottom: 18px; }
+  section > :last-child, .callout > :last-child { margin-bottom: 0; }
+
+  /* Схемы (scripts/diagrams.mjs). На узком экране прокручиваются по горизонтали. */
+  .diagram {
+    margin: 0 0 22px; padding: 18px; overflow-x: auto;
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
+  }
+  .diagram svg { display: block; width: 100%; min-width: 640px; height: auto; font-family: var(--font); }
+  .d-box { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+  .d-main { stroke: var(--accent); stroke-width: 3; }
+  .d-edge { fill: none; stroke: var(--muted); stroke-width: 2; }
+  .d-head { fill: var(--muted); }
+  .d-title { fill: var(--strong); font-weight: 700; }
+  .d-sub { fill: var(--muted); }
 
   .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
   .card {
@@ -286,6 +332,7 @@
   .cta h2 { color: var(--base3); }
   .cta h2 .num { color: var(--yellow); font-size: 22px; }
   .cta p { max-width: 44em; font-size: 18px; position: relative; z-index: 1; }
+  .cta a { color: var(--base3); text-decoration-color: var(--yellow); text-underline-offset: 4px; }
 
   footer {
     max-width: 960px; margin: 0 auto; padding: 24px; border-top: 1px solid var(--border);
@@ -317,6 +364,14 @@
     .hero { padding: 44px 0 32px; }
     .steps, .cards { grid-template-columns: 1fr; }
     .cta { padding: 28px 22px; }
+    .numbered li { padding: 46px 20px 18px; }
+    .numbered li::before { left: 20px; top: 20px; }
+    .topbar-inner { padding: 10px 14px; gap: 8px; }
+    .nav { gap: 0; }
+    .nav a { padding: 6px 7px; font-size: 13px; }
+    .brand-dot { margin-right: 28px; }
+  }
+  @media (max-width: 760px) {
     .brand-text { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -338,6 +393,7 @@
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand"><span class="brand-dot" aria-hidden="true"></span><span class="brand-text">AI Software Factory</span></div>
+    {{NAV}}
     <div class="controls">
       <div class="menu-wrap" id="lang-menu">
         <button type="button" class="icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-list" aria-label="Language">
@@ -443,10 +499,10 @@
 
     var langMenu = setupMenu(langRoot, function (lang) {
       save('lang', lang);
-      applyLang(lang);
       var url = new URL(location.href);
       url.searchParams.set('lang', lang);
       history.replaceState(null, '', url);
+      applyLang(lang);
     });
     var themeMenu = setupMenu(themeRoot, function (pref) {
       save('theme', pref);
@@ -471,6 +527,13 @@
       document.getElementById('theme-list').setAttribute('aria-label', t('ui_theme'));
       langMenu.check(lang);
       labelButtons();
+      // Если язык задан в адресе, ссылки на другие страницы сайта передают его дальше.
+      if (new URLSearchParams(location.search).has('lang')) {
+        document.querySelectorAll('a[href]').forEach(function (a) {
+          var m = /^(\.\/|[\w-]+\.html)(\?.*)?$/.exec(a.getAttribute('href'));
+          if (m) a.setAttribute('href', m[1] + '?lang=' + encodeURIComponent(lang));
+        });
+      }
     }
 
     function applyTheme(pref) {
