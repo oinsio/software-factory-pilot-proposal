@@ -18,8 +18,8 @@
   },
   "homepage": "https://github.com/oinsio/software-factory-pilot-proposal#readme",
   "devDependencies": {
-    "html-validate": "^11.27.0",
-    "marked": "^18.4.0"
+    "html-validate": "^11.28.0",
+    "marked": "^18.4.1"
   },
   "private": true
 }
